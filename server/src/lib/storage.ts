@@ -38,7 +38,7 @@ export function forgetDiskStatus() {
 }
 
 export const isFull = (d: DiskStatus) => d.freeBytes < env.storageMinFreeMb * MB || d.usedPct >= env.storageMaxPct;
-export const isTight = (d: DiskStatus) => d.usedPct >= env.storageCleanPct || d.freeBytes < 3 * env.storageMinFreeMb * MB;
+export const isTight = (d: DiskStatus) => isFull(d) || d.freeBytes < env.storageCleanFreeMb * MB || d.usedPct >= env.storageCleanPct;
 
 export const formatBytes = (n: number) =>
   n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1).replace('.', ',')} Go` : `${Math.round(n / MB)} Mo`;

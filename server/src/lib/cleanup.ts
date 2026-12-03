@@ -27,7 +27,7 @@ let running = false;
 let lastRun = 0;
 
 /**
- * Garde-fou du disque des médias, toutes les 5 minutes : au-delà de STORAGE_CLEAN_PCT (90 %), ce qui n'est plus
+ * Garde-fou du disque des médias, toutes les 5 minutes : sous STORAGE_CLEAN_FREE_MB (10 Go libres), ce qui n'est plus
  * affiché part tout de suite (stories expirées depuis plus d'une heure, médias orphelins de plus d'une heure)
  * au lieu d'attendre le ménage de la nuit. Les admins sont prévenus du résultat.
  */

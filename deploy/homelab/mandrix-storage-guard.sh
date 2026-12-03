@@ -7,8 +7,9 @@
 #     temporaires de plus de deux jours (/tmp, /var/tmp, dossiers de GUARD_EXTRA_TMP), journaux système ramenés à
 #     100 Mo et cache apt dans chaque conteneur, puis nouveau fstrim ;
 #  2. disque du LXC Mandrix au-delà de GUARD_CT_PCT (85 %) : cache Docker, temporaires, journaux, fstrim ;
-#  3. partage NAS de Mandrix au-delà de GUARD_NAS_PCT (90 %) : sauvegardes de la base les plus anciennes, en gardant
-#     toujours les BACKUP_MIN_KEEP (3) dernières. Rien n'est fait quand le NAS dort ou ne répond pas.
+#  3. partage NAS de Mandrix sous GUARD_NAS_MIN_FREE_GB (20 Go libres ; un pourcentage n'a pas de sens sur un NAS
+#     partagé de plusieurs To) : sauvegardes de la base les plus anciennes, en gardant toujours les BACKUP_MIN_KEEP (3)
+#     dernières. Rien n'est fait quand le NAS dort ou ne répond pas.
 # Ne supprime JAMAIS les photos, vidéos ni la base de Mandrix : quand le NAS est plein, l'app refuse les envois.
 # Alerte les admins après chaque nettoyage (une fois par heure au plus). Journal : journalctl -t mandrix-storage-guard
 # Ne jamais le lancer avec `sh -x` : la configuration contient le jeton d'alerte.
@@ -28,7 +29,7 @@ THIN_POOL=${THIN_POOL:-pve/data}
 GUARD_POOL_PCT=${GUARD_POOL_PCT:-80}
 GUARD_POOL_HARD_PCT=${GUARD_POOL_HARD_PCT:-88}
 GUARD_CT_PCT=${GUARD_CT_PCT:-85}
-GUARD_NAS_PCT=${GUARD_NAS_PCT:-90}
+GUARD_NAS_MIN_FREE_GB=${GUARD_NAS_MIN_FREE_GB:-20}
 BACKUP_MIN_KEEP=${BACKUP_MIN_KEEP:-3}
 # Dossiers temporaires en plus, « <ct>:<dossier> » séparés par des espaces (ex. transcodage Plex).
 GUARD_EXTRA_TMP=${GUARD_EXTRA_TMP:-}
@@ -126,25 +127,26 @@ fi
 # ——— 3. Partage NAS de Mandrix (sauvegardes) ———
 # NAS endormi exprès ou éteint : on n'y touche pas (un df sur son montage NFS « hard » resterait bloqué).
 if [ ! -e "$NAS_SLEEP_FLAG" ] && ping -c 1 -W 2 "$NAS_IP" >/dev/null 2>&1 && timeout 15 stat "$NAS_MOUNT" >/dev/null 2>&1; then
-  n=$(timeout 15 df -P "$NAS_MOUNT" 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}')
-  if [ -n "$n" ] && [ "$n" -ge "$GUARD_NAS_PCT" ] && is_running "$CT"; then
-    before=$n
+  free_gb() { timeout 15 df -Pk "$NAS_MOUNT" 2>/dev/null | awk 'NR==2 {print int($4 / 1048576)}'; }
+  g=$(free_gb)
+  if [ -n "$g" ] && [ "$g" -lt "$GUARD_NAS_MIN_FREE_GB" ] && is_running "$CT"; then
+    before=$g
     # Suppression depuis le LXC avec l'uid du NAS : root est écrasé par le partage NFS (root_squash).
     removed=$(pct exec "$CT" -- setpriv --reuid="$NAS_UID" --regid="$NAS_UID" --clear-groups -- \
-      env DIR="$CT_BACKUPS" KEEP="$BACKUP_MIN_KEEP" LIMIT="$GUARD_NAS_PCT" sh -c '
-        used() { timeout 15 df -P "$DIR" 2>/dev/null | awk "NR==2 {gsub(\"%\",\"\",\$5); print \$5}"; }
+      env DIR="$CT_BACKUPS" KEEP="$BACKUP_MIN_KEEP" LIMIT_KB=$(( GUARD_NAS_MIN_FREE_GB * 1048576 )) sh -c '
+        avail() { timeout 15 df -Pk "$DIR" 2>/dev/null | awk "NR==2 {print \$4}"; }
         n=0
-        while [ "$(used)" -ge "$LIMIT" ] 2>/dev/null && [ "$(ls -1 "$DIR"/mandrix-*.dump 2>/dev/null | wc -l)" -gt "$KEEP" ]; do
+        while [ "$(avail)" -lt "$LIMIT_KB" ] 2>/dev/null && [ "$(ls -1 "$DIR"/mandrix-*.dump 2>/dev/null | wc -l)" -gt "$KEEP" ]; do
           old=$(ls -1 "$DIR"/mandrix-*.dump | sort | head -n 1)
           case "$old" in "$DIR"/mandrix-*.dump) rm -f -- "$old" || break; n=$((n + 1)) ;; *) break ;; esac
         done
         echo "$n"' 2>/dev/null)
-    n=$(timeout 15 df -P "$NAS_MOUNT" 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}')
-    log "NAS à $before % : ${removed:-0} sauvegarde(s) ancienne(s) supprimée(s), maintenant ${n:-?} %"
-    if [ "${n:-100}" -ge "$GUARD_NAS_PCT" ]; then
-      alert nas-guard "NAS presque plein ⛔" "Le NAS est à ${n:-?} % (${removed:-0} vieille(s) sauvegarde(s) supprimée(s)). Mandrix refusera les envois avant saturation : libère de la place sur le NAS."
+    g=$(free_gb)
+    log "NAS à $before Go libres : ${removed:-0} sauvegarde(s) ancienne(s) supprimée(s), maintenant ${g:-?} Go libres"
+    if [ "${g:-0}" -lt "$GUARD_NAS_MIN_FREE_GB" ]; then
+      alert nas-guard "NAS presque plein ⛔" "Plus que ${g:-?} Go libres sur le NAS (${removed:-0} vieille(s) sauvegarde(s) supprimée(s)). Mandrix refusera les envois sous 2 Go : libère de la place sur le NAS."
     else
-      alert nas-guard "NAS nettoyé 🧹" "Le NAS était à $before % : ${removed:-0} vieille(s) sauvegarde(s) de Mandrix supprimée(s), il est à $n %."
+      alert nas-guard "NAS nettoyé 🧹" "Le NAS n'avait plus que $before Go libres : ${removed:-0} vieille(s) sauvegarde(s) de Mandrix supprimée(s), il en a $g."
     fi
   fi
 fi

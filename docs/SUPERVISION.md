@@ -71,7 +71,7 @@ messages ni la base de Mandrix.
 | pool LVM `pve/data` (données ou métadonnées) | 80 % (`GUARD_POOL_PCT`) | cache Docker du LXC Mandrix, puis fstrim de tous les conteneurs (`homelab-fstrim`) |
 | pool LVM, encore | 88 % (`GUARD_POOL_HARD_PCT`) | dans chaque conteneur : fichiers de `/tmp` et `/var/tmp` de plus de deux jours, journaux système ramenés à 100 Mo, cache apt ; dossiers de `GUARD_EXTRA_TMP` (« `101:/chemin` », transcodage Plex par exemple) ; nouveau fstrim |
 | disque du LXC 107 | 85 % (`GUARD_CT_PCT`) | cache Docker, temporaires, journaux, fstrim |
-| partage NAS de Mandrix | 90 % (`GUARD_NAS_PCT`) | sauvegardes de la base les plus anciennes, en gardant toujours les 3 dernières (`BACKUP_MIN_KEEP`) ; rien quand le NAS dort ou ne répond pas |
+| partage NAS de Mandrix | moins de 20 Go libres (`GUARD_NAS_MIN_FREE_GB`) | sauvegardes de la base les plus anciennes, en gardant toujours les 3 dernières (`BACKUP_MIN_KEEP`) ; rien quand le NAS dort ou ne répond pas |
 
 Après chaque nettoyage, les admins reçoivent le résultat : « nettoyé 🧹 », ou « presque plein ⛔ » quand ça ne suffit
 pas (il faut alors agrandir le pool ou le disque, ou libérer de la place sur le NAS).
@@ -86,13 +86,17 @@ Journal : `journalctl -t mandrix-storage-guard`. Ne jamais le lancer avec `sh -x
 
 **Dans l'app** (réglages du `.env`) :
 
-- disque des médias à moins de 1 Go libre (`STORAGE_MIN_FREE_MB`) ou à 97 % (`STORAGE_MAX_PCT`) : les envois de photos et
-  vidéos sont refusés (« Le stockage de Mandrix est presque plein… », code 507) et les admins sont prévenus ;
-- au-delà de 90 % (`STORAGE_CLEAN_PCT`), vérifié toutes les 5 minutes : ménage d'urgence, sans attendre celui de la nuit,
-  des stories expirées depuis plus d'une heure et des médias que plus rien n'utilise (envois abandonnés, plus d'une heure).
+Le NAS est partagé avec les films de Plex (5,4 To, 96 % le 03/12/2026 mais encore 264 Go libres) : ses seuils portent
+sur la **place libre**, pas sur un pourcentage.
+
+- disque des médias à moins de 2 Go libres (`STORAGE_MIN_FREE_MB`) : les envois de photos et vidéos sont refusés
+  (« Le stockage de Mandrix est presque plein… », code 507) et les admins sont prévenus ;
+- moins de 10 Go libres (`STORAGE_CLEAN_FREE_MB`), vérifié toutes les 5 minutes : ménage d'urgence, sans attendre celui de
+  la nuit, des stories expirées depuis plus d'une heure et des médias que plus rien n'utilise (envois abandonnés, plus d'une heure) ;
+- `STORAGE_MAX_PCT` / `STORAGE_CLEAN_PCT` : les mêmes seuils en %, pour un petit disque dédié (100 = désactivés, par défaut).
 
 **Dans `docker-compose.yml`** : journaux Docker plafonnés à 30 Mo par service ; le service `backup` supprime ses plus
-vieilles sauvegardes quand le NAS dépasse 90 % (`BACKUP_TIGHT_PCT`), en gardant les 3 dernières (`BACKUP_MIN_KEEP`).
+vieilles sauvegardes quand il reste moins de 5 Go sur le NAS (`BACKUP_MIN_FREE_MB`), en gardant les 3 dernières (`BACKUP_MIN_KEEP`).
 
 ## 3. Restauration test des sauvegardes (chaque lundi à 5 h)
 

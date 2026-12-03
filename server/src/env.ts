@@ -32,12 +32,14 @@ export const env = {
   roundSeconds: Math.min(120, Math.max(10, int(process.env.GAME_ROUND_SECONDS, 45))),
   maxUploadMb: int(process.env.MAX_UPLOAD_MB, 100),
   /**
-   * Garde-fous du disque des médias : les envois sont refusés sous `storageMinFreeMb` Mo libres ou au-delà de
-   * `storageMaxPct` % ; au-delà de `storageCleanPct` %, ménage d'urgence de ce qui n'est plus affiché.
+   * Garde-fous du disque des médias, en place libre : le NAS est partagé (films de Plex, plusieurs To), un pourcentage
+   * n'y veut rien dire (96 % = encore 264 Go). Envois refusés sous `storageMinFreeMb` Mo libres ; ménage d'urgence de ce
+   * qui n'est plus affiché sous `storageCleanFreeMb` Mo. Seuils en % facultatifs (100 = désactivés), pour un petit disque dédié.
    */
-  storageMinFreeMb: int(process.env.STORAGE_MIN_FREE_MB, 1024),
-  storageMaxPct: int(process.env.STORAGE_MAX_PCT, 97),
-  storageCleanPct: int(process.env.STORAGE_CLEAN_PCT, 90),
+  storageMinFreeMb: int(process.env.STORAGE_MIN_FREE_MB, 2048),
+  storageCleanFreeMb: int(process.env.STORAGE_CLEAN_FREE_MB, 10240),
+  storageMaxPct: int(process.env.STORAGE_MAX_PCT, 100),
+  storageCleanPct: int(process.env.STORAGE_CLEAN_PCT, 100),
   momentEnabled: (process.env.MOMENT_ENABLED ?? 'true') !== 'false',
   momentStartHour: Math.min(23, Math.max(0, int(process.env.MOMENT_START_HOUR, 10))),
   momentEndHour: Math.min(24, Math.max(1, int(process.env.MOMENT_END_HOUR, 21))),

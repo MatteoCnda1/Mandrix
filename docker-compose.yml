@@ -58,8 +58,8 @@ services:
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-      # NAS rempli au-delà de TIGHT_PCT % : les plus vieilles sauvegardes partent, en gardant toujours les MIN_KEEP dernières.
-      TIGHT_PCT: ${BACKUP_TIGHT_PCT:-90}
+      # Moins de MIN_FREE_MB Mo libres sur le NAS : les plus vieilles sauvegardes partent, en gardant toujours les MIN_KEEP dernières.
+      MIN_FREE_MB: ${BACKUP_MIN_FREE_MB:-5120}
       MIN_KEEP: ${BACKUP_MIN_KEEP:-3}
     volumes:
       - ${BACKUP_PATH:-./data/backups}:/backups
@@ -70,7 +70,7 @@ services:
       - sh
       - -c
       - |
-        tight() { u=$$(timeout 30 df -P /backups 2>/dev/null | awk 'NR==2 {gsub("%","",$$5); print $$5}'); [ -n "$$u" ] && [ "$$u" -ge "$$TIGHT_PCT" ]; }
+        tight() { a=$$(timeout 30 df -Pk /backups 2>/dev/null | awk 'NR==2 {print $$4}'); [ -n "$$a" ] && [ "$$a" -lt $$((MIN_FREE_MB * 1024)) ]; }
         thin() {
           while tight && [ "$$(ls -1 /backups/mandrix-*.dump 2>/dev/null | wc -l)" -gt "$$MIN_KEEP" ]; do
             old=$$(ls -1 /backups/mandrix-*.dump | sort | head -n 1)
