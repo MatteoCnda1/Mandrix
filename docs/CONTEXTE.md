@@ -299,8 +299,9 @@ déploiement automatique facultatif (dépôt public : aucune clé à créer), al
 **Garde-fous du stockage** (décembre 2026) : `mandrix-storage-guard.timer` sur le Proxmox (toutes les 10 min) nettoie ce qui
 ne sert plus quand le pool LVM, le disque du LXC ou le NAS approchent de la saturation (cache Docker, fstrim, temporaires,
 journaux, vieilles sauvegardes en gardant les 3 dernières) ; l'app refuse les envois quand le disque des médias est presque
-plein (507) et fait un ménage d'urgence au-delà de 90 % (`server/src/lib/storage.ts`, `cleanup.ts`) ; journaux Docker
-plafonnés. Jamais de suppression de contenu encore visible. Détails dans SUPERVISION.md §2 ter.
+plein (moins de 2 Go, 507) et fait un ménage d'urgence sous 10 Go libres (`server/src/lib/storage.ts`, `cleanup.ts`) ;
+journaux Docker plafonnés. Sur le NAS partagé (films de Plex, 5,4 To), les seuils portent sur la place libre, jamais sur un
+pourcentage. Jamais de suppression de contenu encore visible. Détails dans SUPERVISION.md §2 ter.
 
 ## 6. Qualité et flux de travail
 

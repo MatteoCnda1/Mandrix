@@ -10,7 +10,12 @@ import { call, jpeg, makeUser, upload, useApp } from './helpers.js';
 
 useApp();
 
-const defaults = { storageMinFreeMb: env.storageMinFreeMb, storageMaxPct: env.storageMaxPct, storageCleanPct: env.storageCleanPct };
+const defaults = {
+  storageMinFreeMb: env.storageMinFreeMb,
+  storageCleanFreeMb: env.storageCleanFreeMb,
+  storageMaxPct: env.storageMaxPct,
+  storageCleanPct: env.storageCleanPct,
+};
 afterEach(() => {
   Object.assign(env, defaults);
   forgetDiskStatus();
@@ -74,8 +79,19 @@ describe('garde-fous du stockage', () => {
   });
 
   it('ne fait rien tant que le disque a de la place', async () => {
-    env.storageCleanPct = 100;
     env.storageMinFreeMb = 0;
+    env.storageCleanFreeMb = 0;
     expect(await storageGuard()).toBeNull();
+  });
+
+  it('juge le disque à sa place libre, pas à son pourcentage (NAS partagé de plusieurs To)', async () => {
+    const { isFull, isTight } = await import('../src/lib/storage.js');
+    const GB = 1024 ** 3;
+    // NAS de 5,4 To rempli à 96 % : 264 Go libres, rien à faire.
+    const bigNas = { totalBytes: 5400 * GB, freeBytes: 264 * GB, usedPct: 96 };
+    expect(isTight(bigNas)).toBe(false);
+    expect(isFull(bigNas)).toBe(false);
+    expect(isTight({ ...bigNas, freeBytes: 8 * GB })).toBe(true);
+    expect(isFull({ ...bigNas, freeBytes: 1.5 * GB })).toBe(true);
   });
 });
