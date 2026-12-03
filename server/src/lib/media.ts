@@ -10,6 +10,7 @@ import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { mediaDir } from '../env.js';
 import { fail } from './http.js';
+import { assertRoomForUpload } from './storage.js';
 import { enqueueVideo, probe, transcodeVoice } from './video.js';
 
 /**
@@ -133,6 +134,7 @@ interface SaveOpts {
 
 /** Enregistre une image (envoi, import) : WebP, orientation appliquée, métadonnées retirées, miniatures. */
 export async function saveImageBuffer(buf: Buffer, ownerId: string, opts: Pick<SaveOpts, 'sealedUntil' | 'maxSide' | 'still'> = {}) {
+  await assertRoomForUpload();
   const id = randomUUID();
   const now = new Date();
   const rel = path.join(String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, '0'));
@@ -189,6 +191,11 @@ export async function saveUpload(file: MultipartFile, ownerId: string, opts: Sav
     file.file.resume();
     fail(415, accept === 'video' ? 'Format vidéo non supporté (MP4, WebM ou MOV)' : 'Format de fichier non supporté');
   }
+  // Disque des médias presque plein : refusé avant d'écrire (le flux envoyé est vidé sans être gardé).
+  await assertRoomForUpload().catch((e: unknown) => {
+    file.file.resume();
+    throw e;
+  });
 
   const id = randomUUID();
   const now = new Date();

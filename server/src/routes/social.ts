@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import {
   REPORT_HIDE_THRESHOLD,
   type AdminStats,
@@ -14,10 +13,11 @@ import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db, schema } from '../db/index.js';
-import { env, mediaDir } from '../env.js';
+import { env } from '../env.js';
 import { randomToken, requireUser, sha256, type AuthUser } from '../lib/auth.js';
 import { fail, parse, uuidParam } from '../lib/http.js';
 import { mediaRef } from '../lib/media.js';
+import { diskStatus } from '../lib/storage.js';
 import { emitBadges } from '../lib/notify.js';
 import { notBlocked, selectPosts } from '../lib/posts.js';
 import { sendPush } from '../lib/push.js';
@@ -326,14 +326,9 @@ export default async function socialRoutes(app: FastifyInstance) {
         (select count(*)::int from shots) as shots,
         (select coalesce(sum(size), 0)::bigint from media) as media,
         pg_database_size(current_database()) as dbsize`);
-    let disk: AdminStats['disk'] = null;
-    try {
-      // Un partage NAS figé ne doit pas bloquer la page : 3 s au plus.
-      const s = await Promise.race([fs.statfs(mediaDir), new Promise<never>((_, reject) => setTimeout(() => reject(new Error('délai')), 3000))]);
-      disk = { totalBytes: s.blocks * s.bsize, freeBytes: s.bavail * s.bsize };
-    } catch {
-      /* stockage indisponible (NAS éteint) */
-    }
+    // Un partage NAS figé ne doit pas bloquer la page : 3 s au plus (null si le NAS est éteint).
+    const d = await diskStatus(true);
+    const disk: AdminStats['disk'] = d ? { totalBytes: d.totalBytes, freeBytes: d.freeBytes } : null;
     return {
       users: r.users,
       activeWeek: r.active,

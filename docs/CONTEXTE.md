@@ -296,6 +296,12 @@ le 26/11). Depuis le 26/11, `homelab-fstrim.timer` le fait chaque dimanche sur t
 **Supervision** (#18) : watchdog NAS/disque/pool LVM/site sur le Proxmox, restauration test hebdomadaire des sauvegardes,
 déploiement automatique facultatif (dépôt public : aucune clé à créer), alertes en push chez les admins. Voir [SUPERVISION.md](SUPERVISION.md).
 
+**Garde-fous du stockage** (décembre 2026) : `mandrix-storage-guard.timer` sur le Proxmox (toutes les 10 min) nettoie ce qui
+ne sert plus quand le pool LVM, le disque du LXC ou le NAS approchent de la saturation (cache Docker, fstrim, temporaires,
+journaux, vieilles sauvegardes en gardant les 3 dernières) ; l'app refuse les envois quand le disque des médias est presque
+plein (507) et fait un ménage d'urgence au-delà de 90 % (`server/src/lib/storage.ts`, `cleanup.ts`) ; journaux Docker
+plafonnés. Jamais de suppression de contenu encore visible. Détails dans SUPERVISION.md §2 ter.
+
 ## 6. Qualité et flux de travail
 
 - **CI GitHub Actions** (`.github/workflows/ci.yml`) sur `main` et chaque PR : types (serveur + PWA), tests d'API Vitest sur PostgreSQL 17 + ffmpeg, build, image Docker.

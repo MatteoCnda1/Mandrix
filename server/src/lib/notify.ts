@@ -85,3 +85,18 @@ export async function notifyMany(userIds: string[], type: NotificationType, data
   }
   if (push && userIds.length) await sendPush(userIds, push, type).catch(() => {});
 }
+
+/** Alerte du serveur pour les admins (cloche + push), comme celles de la supervision du homelab. */
+export async function alertAdmins(key: string | undefined, title: string, body: string) {
+  const admins = await db.select({ id: schema.users.id }).from(schema.users).where(sql`${schema.users.isAdmin}`);
+  for (const a of admins) {
+    await notify({
+      userId: a.id,
+      type: 'alert',
+      data: { title, body },
+      dedupeKey: key ? `alert:${key}` : undefined,
+      push: { title, body, url: '/notifications', tag: key ? `alert:${key}` : 'alert' },
+    });
+  }
+  return admins.length;
+}
