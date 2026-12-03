@@ -1,0 +1,9 @@
+[Unit]
+Description=Garde-fou du stockage de Mandrix (pool LVM, disque du LXC, NAS)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mandrix-storage-guard
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=20min

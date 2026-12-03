@@ -5,7 +5,7 @@ import { env } from './env.js';
 import { DAILY } from '@mandrix/shared';
 import { announceBirthdays } from './lib/birthdays.js';
 import { announceVote, closeDaily, drawDaily, parisDay, shiftDay } from './lib/daily.js';
-import { deleteMediaFile, mediaReferenced, variantPath } from './lib/media.js';
+import { cleanOrphanMedia, storageGuard } from './lib/cleanup.js';
 import { scheduleTodayMoment } from './lib/moment.js';
 import { notifyMany } from './lib/notify.js';
 import { parisHour } from './lib/push.js';
@@ -79,19 +79,12 @@ export function startJobs() {
     );
   });
 
+  // Toutes les 5 minutes : garde-fou du disque des médias (ménage d'urgence au-delà de STORAGE_CLEAN_PCT).
+  new Cron('*/5 * * * *', { protect: true }, async () => void (await storageGuard().catch(() => null)));
+
   // Chaque nuit : ménage des médias orphelins, sessions et notifications expirées.
   new Cron('30 4 * * *', { protect: true }, async () => {
-    const orphans = await db.execute<{ id: string; path: string; posterPath: string | null; sourcePath: string | null; variants: number[] | null }>(sql`
-      select m.id, m.path, m.poster_path as "posterPath", m.source_path as "sourcePath", m.variants from media m
-      where m.created_at < now() - interval '1 day' and not ${mediaReferenced(sql`m.id`)}
-      limit 500`);
-    for (const o of orphans) {
-      await db.execute(sql`delete from media where id = ${o.id}`);
-      await deleteMediaFile(o.path);
-      if (o.posterPath) await deleteMediaFile(o.posterPath);
-      if (o.sourcePath) await deleteMediaFile(o.sourcePath);
-      for (const w of o.variants ?? []) await deleteMediaFile(variantPath(o.path, w));
-    }
+    await cleanOrphanMedia({ graceHours: 24, limit: 500 });
     await db.execute(sql`delete from stories where expires_at < now() - interval '2 days'`);
     await db.execute(sql`delete from sessions where expires_at < now()`);
     await db.execute(sql`delete from notifications where created_at < now() - interval '90 days'`);
